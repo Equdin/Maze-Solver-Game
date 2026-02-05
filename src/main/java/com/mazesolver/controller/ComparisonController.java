@@ -66,8 +66,8 @@ public class ComparisonController {
         VBox container = new VBox(15);
         container.setPadding(new Insets(20));
         container.setAlignment(Pos.TOP_CENTER);
-        container.setPrefWidth(600);
-        container.setMaxWidth(600);
+        container.setPrefWidth(750);
+        container.setMaxWidth(750);
         
         // Check if composite scores were calculated successfully
         AlgorithmResult playerResult = gameState.getAlgorithmResults().get("Player");
@@ -133,7 +133,16 @@ public class ComparisonController {
         
         Label pathLabel = new Label("Path Length: " + pathLength);
         Label nodesLabel = new Label("Nodes Explored: " + nodesExplored);
-        
+
+	// Calculate computational efficiency
+	double efficiency = 0.0;
+	if (nodesExplored > 0) {
+    		efficiency = ((double) pathLength / nodesExplored) * 100.0;
+	}
+	 
+	// Efficiency display
+	Label efficiencyLabel = new Label(String.format("Efficiency: %.2f%%", efficiency));
+
         // Composite Score display (replaces efficiency percentage)
         Label scoreLabel;
         if (scoresAvailable) {
@@ -144,13 +153,15 @@ public class ComparisonController {
         
         pathLabel.setStyle("-fx-text-fill: " + toHex(ColorScheme.TEXT_SECONDARY));
         nodesLabel.setStyle("-fx-text-fill: " + toHex(ColorScheme.TEXT_SECONDARY));
+	efficiencyLabel.setStyle("-fx-text-fill: " + toHex(ColorScheme.TEXT_SECONDARY));
         scoreLabel.setStyle("-fx-text-fill: " + toHex(ColorScheme.TEXT_SECONDARY) + 
                            "; -fx-font-weight: bold;");
         
         grid.add(nameLabel, 0, 0);
         grid.add(pathLabel, 1, 0);
         grid.add(nodesLabel, 2, 0);
-        grid.add(scoreLabel, 3, 0);
+        grid.add(efficiencyLabel,3, 0);
+        grid.add(scoreLabel, 4, 0);
         
         return grid;
     }
