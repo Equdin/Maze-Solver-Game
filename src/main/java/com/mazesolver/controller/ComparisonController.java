@@ -2,6 +2,7 @@ package com.mazesolver.controller;
 
 import javafx.geometry.*;
 import javafx.scene.Scene;
+import javafx.scene.chart.*;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.stage.Stage;
@@ -9,19 +10,17 @@ import com.mazesolver.algorithm.*;
 import com.mazesolver.model.*;
 import com.mazesolver.view.ColorScheme;
 import com.mazesolver.util.Constants;
+import com.mazesolver.util.CompositeScoreCalculator.DestinationMetrics;
 import java.util.*;
 
 /**
- * Controller for algorithm comparison screen
+ * Controller for algorithm comparison screen with time-series destination graph
  */
 public class ComparisonController {
     
     private final Stage stage;
     private final BorderPane view;
     private final GameState gameState;
-    
-    private String selectedAlgorithm = Constants.ALGO_ASTAR;
-    private TextArea pseudocodeArea;
     
     public ComparisonController(Stage stage, GameState gameState) {
         this.stage = stage;
@@ -43,16 +42,16 @@ public class ComparisonController {
         titleBox.setStyle("-fx-background-color: " + toHex(ColorScheme.PANEL_BG));
         root.setTop(titleBox);
         
-        // Center: Split between metrics and pseudocode
+        // Center: Split between metrics and time-series graph
         HBox centerContent = new HBox(10);
-        centerContent.getChildren().addAll(createMetricsTable(), createPseudocodePanel());
+        centerContent.getChildren().addAll(createMetricsTable(), createDestinationTimeSeriesPanel());
         
         ScrollPane centerScroll = new ScrollPane(centerContent);
         centerScroll.setFitToWidth(true);
         centerScroll.setStyle("-fx-background: " + toHex(ColorScheme.BACKGROUND));
         root.setCenter(centerScroll);
         
-        // Bottom: Buttons (FIXED - make more visible)
+        // Bottom: Buttons
         HBox buttonPanel = createButtonPanel();
         buttonPanel.setStyle("-fx-background-color: " + toHex(ColorScheme.PANEL_BG) + 
                            "; -fx-border-color: " + toHex(ColorScheme.BUTTON_PRIMARY) + 
@@ -88,7 +87,7 @@ public class ComparisonController {
         
         // Separator
         Separator sep1 = new Separator();
-        sep1.setPrefWidth(550);
+        sep1.setPrefWidth(700);
         
         // Algorithm stats
         Label algoLabel = new Label("Algorithm Performance:");
@@ -131,94 +130,156 @@ public class ComparisonController {
         nameLabel.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: " + 
                           toHex(ColorScheme.getAlgorithmColor(name)));
         
-        Label pathLabel = new Label("Path Length: " + pathLength);
-        Label nodesLabel = new Label("Nodes Explored: " + nodesExplored);
-
-	// Calculate computational efficiency
-	double efficiency = 0.0;
-	if (nodesExplored > 0) {
-    		efficiency = ((double) pathLength / nodesExplored) * 100.0;
-	}
-	 
-	// Efficiency display
-	Label efficiencyLabel = new Label(String.format("Efficiency: %.2f%%", efficiency));
-
-        // Composite Score display (replaces efficiency percentage)
+        Label pathLabel = new Label("Path: " + pathLength);
+        Label nodesLabel = new Label("Nodes: " + nodesExplored);
+        
+        // Calculate computational efficiency
+        double efficiency = 0.0;
+        if (nodesExplored > 0) {
+            efficiency = ((double) pathLength / nodesExplored) * 100.0;
+        }
+        
+        Label efficiencyLabel = new Label(String.format("Eff: %.1f%%", efficiency));
+        
+        // Composite Score display
         Label scoreLabel;
         if (scoresAvailable) {
-            scoreLabel = new Label(String.format("Composite Score: %.2f", compositeScore));
+            scoreLabel = new Label(String.format("Score: %.1f", compositeScore));
         } else {
-            scoreLabel = new Label("Composite Score: N/A (unsolvable maze)");
+            scoreLabel = new Label("Score: N/A");
         }
         
         pathLabel.setStyle("-fx-text-fill: " + toHex(ColorScheme.TEXT_SECONDARY));
         nodesLabel.setStyle("-fx-text-fill: " + toHex(ColorScheme.TEXT_SECONDARY));
-	efficiencyLabel.setStyle("-fx-text-fill: " + toHex(ColorScheme.TEXT_SECONDARY));
+        efficiencyLabel.setStyle("-fx-text-fill: " + toHex(ColorScheme.TEXT_SECONDARY));
         scoreLabel.setStyle("-fx-text-fill: " + toHex(ColorScheme.TEXT_SECONDARY) + 
                            "; -fx-font-weight: bold;");
         
         grid.add(nameLabel, 0, 0);
         grid.add(pathLabel, 1, 0);
         grid.add(nodesLabel, 2, 0);
-        grid.add(efficiencyLabel,3, 0);
+        grid.add(efficiencyLabel, 3, 0);
         grid.add(scoreLabel, 4, 0);
         
         return grid;
     }
     
-    private VBox createPseudocodePanel() {
+    /**
+     * Create simple time-series line chart for destination visiting
+     */
+    private VBox createDestinationTimeSeriesPanel() {
         VBox panel = new VBox(15);
         panel.setPadding(new Insets(20));
-        panel.setPrefWidth(450);
-        panel.setMaxWidth(450);
+        panel.setPrefWidth(550);
+        panel.setMaxWidth(550);
         panel.setStyle("-fx-background-color: " + toHex(ColorScheme.PANEL_BG));
         
-        Label title = new Label("Algorithm Pseudocode");
+        Label title = new Label("Destination Collection Over Time");
         title.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: " + 
                       toHex(ColorScheme.TEXT_PRIMARY));
         
-        ComboBox<String> algoSelector = new ComboBox<>();
-        algoSelector.getItems().addAll(AlgorithmFactory.getAllAlgorithmNames());
-        algoSelector.setValue(selectedAlgorithm);
-        algoSelector.setPrefWidth(400);
-        algoSelector.setOnAction(e -> {
-            selectedAlgorithm = algoSelector.getValue();
-            updatePseudocode();
-        });
+        // Create the line chart
+        LineChart<Number, Number> lineChart = createDestinationLineChart();
+        lineChart.setPrefHeight(500);
+        lineChart.setMaxHeight(Double.MAX_VALUE);
         
-        pseudocodeArea = new TextArea();
-        pseudocodeArea.setEditable(false);
-        pseudocodeArea.setWrapText(true);
-        pseudocodeArea.setPrefHeight(500);
-        pseudocodeArea.setMaxHeight(Double.MAX_VALUE);
-        pseudocodeArea.setStyle("-fx-control-inner-background: " + 
-                               toHex(ColorScheme.BACKGROUND) + 
-                               "; -fx-text-fill: " + toHex(ColorScheme.TEXT_PRIMARY) +
-                               "; -fx-font-family: monospace; -fx-font-size: 12px;");
-        
-        updatePseudocode();
-        
-        panel.getChildren().addAll(title, algoSelector, pseudocodeArea);
-        VBox.setVgrow(pseudocodeArea, Priority.ALWAYS);
+        panel.getChildren().addAll(title, lineChart);
+        VBox.setVgrow(lineChart, Priority.ALWAYS);
         return panel;
     }
     
-    private void updatePseudocode() {
-        PathfindingAlgorithm algo = AlgorithmFactory.createAlgorithm(selectedAlgorithm);
-        pseudocodeArea.setText(algo.getPseudocode());
+    /**
+     * Create and populate the destination visiting line chart
+     */
+    private LineChart<Number, Number> createDestinationLineChart() {
+        // Define axes
+        NumberAxis xAxis = new NumberAxis();
+        xAxis.setLabel("Time (ms)");
+        
+        NumberAxis yAxis = new NumberAxis();
+        yAxis.setLabel("Destinations Visited");
+        yAxis.setAutoRanging(false);
+        yAxis.setLowerBound(0);
+        
+        // Get total destinations
+        int totalDestinations = gameState.getMaze().getDestinations().size();
+        yAxis.setUpperBound(totalDestinations > 0 ? totalDestinations : 1);
+        yAxis.setTickUnit(1);
+        
+        // Create chart
+        LineChart<Number, Number> lineChart = new LineChart<>(xAxis, yAxis);
+        lineChart.setTitle("Cumulative Destinations");
+        lineChart.setCreateSymbols(true);
+        lineChart.setLegendVisible(true);
+        
+        // Get algorithm results
+        Map<String, AlgorithmResult> results = gameState.getAlgorithmResults();
+        
+        // Add series for each algorithm
+        String[] algorithms = {Constants.ALGO_BFS, Constants.ALGO_ASTAR, 
+                              Constants.ALGO_DFS, Constants.ALGO_OSPF};
+        
+        for (String algoName : algorithms) {
+            AlgorithmResult result = results.get(algoName);
+            if (result != null) {
+                DestinationMetrics metrics = (DestinationMetrics) result.getData("destinationMetrics");
+                if (metrics != null) {
+                    XYChart.Series<Number, Number> series = createSeries(algoName, metrics);
+                    lineChart.getData().add(series);
+                }
+            }
+        }
+        
+        // Add player series
+        AlgorithmResult playerResult = results.get("Player");
+        if (playerResult != null) {
+            DestinationMetrics playerMetrics = (DestinationMetrics) playerResult.getData("destinationMetrics");
+            if (playerMetrics != null) {
+                XYChart.Series<Number, Number> playerSeries = createSeries("Player", playerMetrics);
+                lineChart.getData().add(playerSeries);
+            }
+        }
+        
+        return lineChart;
+    }
+    
+    /**
+     * Create a data series for showing cumulative destinations over time
+     */
+    private XYChart.Series<Number, Number> createSeries(String name, DestinationMetrics metrics) {
+        XYChart.Series<Number, Number> series = new XYChart.Series<>();
+        series.setName(name);
+        
+        // Add starting point (0 destinations at time 0)
+        series.getData().add(new XYChart.Data<>(0, 0));
+        
+        // Get visit order and timestamps
+        List<Position> visitOrder = metrics.getVisitOrder();
+        Map<Position, Long> timestamps = metrics.getVisitTimestamps();
+        
+        // Add data points for each destination visited
+        for (int i = 0; i < visitOrder.size(); i++) {
+            Position dest = visitOrder.get(i);
+            Long timestamp = timestamps.get(dest);
+            
+            if (timestamp != null) {
+                series.getData().add(new XYChart.Data<>(timestamp, i + 1));
+            }
+        }
+        
+        return series;
     }
     
     private HBox createButtonPanel() {
         HBox panel = new HBox(15);
         panel.setPadding(new Insets(20));
         panel.setAlignment(Pos.CENTER);
-        panel.setMinHeight(80); // Ensure minimum height
+        panel.setMinHeight(80);
         
         Button playAgainBtn = new Button("Play Again");
         Button menuBtn = new Button("Main Menu");
         Button exportBtn = new Button("Export Results");
         
-        // Make buttons larger and more visible
         playAgainBtn.setPrefWidth(150);
         playAgainBtn.setPrefHeight(45);
         menuBtn.setPrefWidth(150);
@@ -226,7 +287,6 @@ public class ComparisonController {
         exportBtn.setPrefWidth(150);
         exportBtn.setPrefHeight(45);
         
-        // Style buttons
         String buttonStyle = "-fx-font-size: 16px; -fx-font-weight: bold; " +
                            "-fx-background-color: " + toHex(ColorScheme.BUTTON_PRIMARY) + 
                            "; -fx-text-fill: white; -fx-background-radius: 5;";
@@ -234,7 +294,6 @@ public class ComparisonController {
         menuBtn.setStyle(buttonStyle);
         exportBtn.setStyle(buttonStyle);
         
-        // Add hover effects
         playAgainBtn.setOnMouseEntered(e -> playAgainBtn.setStyle(buttonStyle.replace(
             toHex(ColorScheme.BUTTON_PRIMARY), toHex(ColorScheme.BUTTON_HOVER))));
         playAgainBtn.setOnMouseExited(e -> playAgainBtn.setStyle(buttonStyle));
