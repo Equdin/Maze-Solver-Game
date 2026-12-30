@@ -226,8 +226,12 @@ public class ComparisonController {
                 if (metrics != null) {
                     XYChart.Series<Number, Number> series = createSeries(algoName, metrics);
                     lineChart.getData().add(series);
-                }
-            }
+                } else {
+			System.out.println(algoName + " metrics = NULL");
+		}
+	    } else {
+		System.out.println(algoName + " result = NULL");
+	    }
         }
         
         // Add player series
@@ -325,8 +329,8 @@ public class ComparisonController {
     private void returnToMenu() {
         MainMenuController menuCtrl = new MainMenuController(stage);
         Scene scene = new Scene(menuCtrl.getView(),
-        						Constants.WINDOW_WIDTH,
-        						Constants.WINDOW_HEIGHT);
+        			Constants.WINDOW_WIDTH,
+        			Constants.WINDOW_HEIGHT);
         stage.setScene(scene);
     }
     
